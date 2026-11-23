@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Routing Path Simulator | ITEC 300 Networking</title>
+  <meta name="description" content="An interactive educational network routing simulator demonstrating Dijkstra shortest path algorithm, packet forwarding, and network link failure convergence.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Header / Navigation Bar -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+            <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+            <line x1="6" y1="6" x2="6.01" y2="6"></line>
+            <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            <path d="M18 10v4"></path>
+            <path d="M12 10v4"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Routing Path Simulator</h1>
+          <p class="course-tag">ITEC 300 &bull; Computer Communications &amp; Networking</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <!-- Quick Test Scenario Presets for Grading / Evaluation -->
+        <div class="scenario-dropdown-wrap">
+          <label for="scenarioPreset" class="preset-label">Test Scenarios:</label>
+          <select id="scenarioPreset" class="scenario-select" aria-label="Select Test Scenario">
+            <option value="custom">Manual / Custom State</option>
+            <option value="test1" selected>Test 1: Normal Primary Routing (R1 &rarr; R3)</option>
+            <option value="test2">Test 2: Primary Link Failure (R1 &rarr; R2 &rarr; R3)</option>
+            <option value="test3">Test 3: Complete Network Partition (Unreachable)</option>
+            <option value="test4">Test 4: Connection Restoration</option>
+          </select>
+        </div>
+        <button id="resetAllBtn" class="btn btn-outline" title="Reset all links and simulations to default state">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          Reset All
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="dashboard-container">
+
+    <!-- Top Status Banner -->
+    <section class="status-banner" id="statusBanner" aria-live="polite">
+      <div class="status-pill active" id="routeStatusPill">
+        <span class="status-indicator"></span>
+        <span id="routeStatusText">Primary Route Active: Source &rarr; R1 &rarr; R3 &rarr; Destination</span>
+      </div>
+      <div class="metric-badges">
+        <span class="badge" title="Total router hops between source and destination">
+          <strong>Hops:</strong> <span id="hopCountDisplay">2</span>
+        </span>
+        <span class="badge" title="Cumulative Dijkstra path cost metric">
+          <strong>Total Metric:</strong> <span id="pathCostDisplay">12</span>
+        </span>
+        <span class="badge" title="Calculated path sequence">
+          <strong>Active Path:</strong> <span id="activePathDisplay">PC-A &rarr; R1 &rarr; R3 &rarr; PC-B</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- Main Grid: Left Topology & Controls, Right Panel -->
+    <div class="layout-grid">
+      
+      <!-- Left Column: Visual Network Topology & Simulation Controls -->
+      <section class="panel topology-panel">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2>Interactive Network Topology</h2>
+            <span class="panel-subtitle">Click links or nodes to inspect interfaces; toggle links below</span>
+          </div>
+          <div class="topology-legend">
+            <span class="legend-item"><span class="legend-dot active"></span> Active Link</span>
+            <span class="legend-item"><span class="legend-dot path"></span> Selected Route</span>
+            <span class="legend-item"><span class="legend-dot failed"></span> Failed / Down</span>
+          </div>
+        </div>
+
+        <div class="topology-wrapper" id="topologyWrapper">
+          <!-- SVG Network Diagram -->
+          <svg id="networkSvg" viewBox="0 0 920 460" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Network Topology Diagram">
+            <defs>
+              <!-- Link glow filters -->
+              <filter id="activeGlow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+              <filter id="packetGlow" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="6" result="blur" />
+                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              </filter>
+              <!-- Marker for arrows if needed -->
+              <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8" />
+              </marker>
+            </defs>
+
+            <!-- Background Grid Pattern -->
+            <g class="grid-layer" opacity="0.15">
+              <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#94a3b8" stroke-width="0.8"/>
+              </pattern>
+              <rect width="100%" height="100%" fill="url(#gridPattern)" />
+            </g>
+
+            <!-- Network Links Group (Physical Lines) -->
+            <g id="linksGroup">
+              <!-- Access Link: Source PC-A to Router R1 -->
+              <line id="link-source-r1" class="topo-link access-link active" x1="120" y1="230" x2="280" y2="230" />
+              <!-- Direct Link: R1 to R3 (Primary Path) -->
+              <line id="link-r1-r3" class="topo-link core-link active primary-link" x1="280" y1="230" x2="640" y2="230" />
+              <!-- Alternative Path Link 1: R1 to R2 -->
+              <line id="link-r1-r2" class="topo-link core-link active alt-link" x1="280" y1="230" x2="460" y2="90" />
+              <!-- Alternative Path Link 2: R2 to R3 -->
+              <line id="link-r2-r3" class="topo-link core-link active alt-link" x1="460" y1="90" x2="640" y2="230" />
+              <!-- Access Link: Router R3 to Destination PC-B -->
+              <line id="link-r3-dest" class="topo-link access-link active" x1="640" y1="230" x2="800" y2="230" />
+            </g>
+
+            <!-- Animated Active Route Highlight Layer (Follows shortest path) -->
+            <g id="routeHighlightGroup"></g>
+
+            <!-- Link Labels & Interactive Badges Group -->
+            <g id="linkLabelsGroup">
+              <!-- Access Link Label: Source - R1 -->
+              <g class="link-label-tag" transform="translate(195, 215)">
+                <rect x="-42" y="-12" width="84" height="20" rx="4" class="label-bg" />
+                <text x="0" y="2" text-anchor="middle" class="label-text">192.168.1.0/24</text>
+              </g>
+
+              <!-- Link R1-R3 Badge & Subnet (Placed below the direct horizontal link) -->
+              <g id="tag-r1-r3" class="link-label-tag core-tag" transform="translate(460, 268)">
+                <rect x="-70" y="-16" width="140" height="32" rx="6" class="label-bg core-badge" />
+                <text x="0" y="-3" text-anchor="middle" class="label-text-bold">Link R1 &harr; R3 (Primary)</text>
+                <text x="0" y="10" text-anchor="middle" class="label-text-sub">10.1.3.0/30 &bull; Metric: 10</text>
+              </g>
+
+              <!-- Link R1-R2 Badge & Subnet (Offset above the diagonal link) -->
+              <g id="tag-r1-r2" class="link-label-tag core-tag" transform="translate(340, 130)">
+                <rect x="-62" y="-16" width="124" height="32" rx="5" class="label-bg core-badge" />
+                <text x="0" y="-3" text-anchor="middle" class="label-text-bold">Link R1 &harr; R2 (Alt)</text>
+                <text x="0" y="10" text-anchor="middle" class="label-text-sub">10.1.2.0/30 &bull; Metric: 10</text>
+              </g>
+
+              <!-- Link R2-R3 Badge & Subnet (Offset above the diagonal link) -->
+              <g id="tag-r2-r3" class="link-label-tag core-tag" transform="translate(580, 130)">
+                <rect x="-62" y="-16" width="124" height="32" rx="5" class="label-bg core-badge" />
+                <text x="0" y="-3" text-anchor="middle" class="label-text-bold">Link R2 &harr; R3 (Alt)</text>
+                <text x="0" y="10" text-anchor="middle" class="label-text-sub">10.2.3.0/30 &bull; Metric: 10</text>
+              </g>
+
+              <!-- Access Link Label: R3 - Dest -->
+              <g class="link-label-tag" transform="translate(725, 215)">
+                <rect x="-42" y="-12" width="84" height="20" rx="4" class="label-bg" />
+                <text x="0" y="2" text-anchor="middle" class="label-text">192.168.3.0/24</text>
+              </g>
+            </g>
+
+            <!-- Interface Labels on Routers (Port names & IPs) -->
+            <g id="interfaceLabelsGroup" class="interface-labels">
+              <!-- R1 Interfaces -->
+              <text x="225" y="224" class="iface-tag">Gi0/0 (.1.1)</text>
+              <text x="325" y="244" class="iface-tag">Gi0/1 (.3.1)</text>
+              <text x="305" y="185" class="iface-tag">Gi0/2 (.2.1)</text>
+
+              <!-- R2 Interfaces -->
+              <text x="380" y="118" class="iface-tag">Gi0/1 (.2.2)</text>
+              <text x="540" y="118" class="iface-tag">Gi0/2 (.3.1)</text>
+
+              <!-- R3 Interfaces -->
+              <text x="615" y="185" class="iface-tag">Gi0/2 (.3.2)</text>
+              <text x="595" y="244" class="iface-tag">Gi0/1 (.3.2)</text>
+              <text x="695" y="224" class="iface-tag">Gi0/0 (.3.1)</text>
+            </g>
+
+            <!-- Network Nodes (Hosts & Routers) -->
+            <g id="nodesGroup">
+              <!-- Source Host Node (PC-A) -->
+              <g id="node-source" class="topo-node host-node" transform="translate(120, 230)">
+                <circle r="34" class="node-circle host-circle" />
+                <!-- Host Computer Icon -->
+                <g class="node-icon" transform="translate(-16, -16) scale(1.33)">
+                  <rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21" stroke="currentColor" stroke-width="2"/>
+                  <line x1="12" y1="17" x2="12" y2="21" stroke="currentColor" stroke-width="2"/>
+                </g>
+                <text y="48" class="node-title">PC-A (Source)</text>
+                <text y="62" class="node-ip">192.168.1.10/24</text>
+                <text y="75" class="node-gw">GW: 192.168.1.1</text>
+              </g>
+
+              <!-- Router 1 (R1) -->
+              <g id="node-r1" class="topo-node router-node" transform="translate(280, 230)" tabindex="0" role="button" aria-label="Router R1">
+                <circle r="36" class="node-circle router-circle" />
+                <!-- Router Cross-Arrows Icon -->
+                <g class="node-icon" transform="translate(-15, -15) scale(1.25)">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M7 12h10M14 9l3 3-3 3M17 12H7M10 15l-3-3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </g>
+                <text y="50" class="node-title">Router R1</text>
+                <text y="64" class="node-ip">10.1.3.1 | 10.1.2.1</text>
+                <text y="77" class="node-status-text">Gateway R1</text>
+              </g>
+
+              <!-- Router 2 (R2 - Backup Router) -->
+              <g id="node-r2" class="topo-node router-node" transform="translate(460, 90)" tabindex="0" role="button" aria-label="Router R2">
+                <circle r="36" class="node-circle router-circle" />
+                <g class="node-icon" transform="translate(-15, -15) scale(1.25)">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M7 12h10M14 9l3 3-3 3M17 12H7M10 15l-3-3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </g>
+                <text y="-48" class="node-title">Router R2</text>
+                <text y="-62" class="node-ip">10.1.2.2 | 10.2.3.1</text>
+                <text y="-75" class="node-status-text">Intermediate Hop</text>
+              </g>
+
+              <!-- Router 3 (R3) -->
+              <g id="node-r3" class="topo-node router-node" transform="translate(640, 230)" tabindex="0" role="button" aria-label="Router R3">
+                <circle r="36" class="node-circle router-circle" />
+                <g class="node-icon" transform="translate(-15, -15) scale(1.25)">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M7 12h10M14 9l3 3-3 3M17 12H7M10 15l-3-3 3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </g>
+                <text y="50" class="node-title">Router R3</text>
+                <text y="64" class="node-ip">10.1.3.2 | 10.2.3.2</text>
+                <text y="77" class="node-status-text">Gateway R3</text>
+              </g>
+
+              <!-- Destination Host Node (PC-B) -->
+              <g id="node-dest" class="topo-node host-node" transform="translate(800, 230)">
+                <circle r="34" class="node-circle host-circle" />
+                <g class="node-icon" transform="translate(-16, -16) scale(1.33)">
+                  <rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21" stroke="currentColor" stroke-width="2"/>
+                  <line x1="12" y1="17" x2="12" y2="21" stroke="currentColor" stroke-width="2"/>
+                </g>
+                <text y="48" class="node-title">PC-B (Destination)</text>
+                <text y="62" class="node-ip">192.168.3.50/24</text>
+                <text y="75" class="node-gw">GW: 192.168.3.1</text>
+              </g>
+            </g>
+
+            <!-- Animated Packet Layer (Dynamically animated by JavaScript) -->
+            <g id="packetLayer" style="pointer-events: none; display: none;">
+              <!-- Outer glowing aura -->
+              <circle id="packetAura" cx="0" cy="0" r="16" fill="rgba(56, 189, 248, 0.4)" filter="url(#packetGlow)" />
+              <!-- Packet Body -->
+              <g id="packetGraphic">
+                <rect x="-14" y="-10" width="28" height="20" rx="3" fill="#0284c7" stroke="#38bdf8" stroke-width="1.5"/>
+                <!-- Envelope folds -->
+                <path d="M-13 -9 L0 2 L13 -9" fill="none" stroke="#e0f2fe" stroke-width="1.5" />
+              </g>
+              <!-- Live Packet Header Tooltip while travelling -->
+              <g id="packetTooltip" transform="translate(0, -22)">
+                <rect x="-65" y="-16" width="130" height="18" rx="4" fill="rgba(15, 23, 42, 0.9)" stroke="#0ea5e9" stroke-width="1"/>
+                <text id="packetTooltipText" x="0" y="-4" text-anchor="middle" fill="#f8fafc" font-size="10" font-family="monospace">
+                  TTL: 64 &bull; IP Pkt
+                </text>
+              </g>
+            </g>
+
+            <!-- Link Failure Markers (X badges when broken) -->
+            <g id="failureBadgesGroup">
+              <g id="fail-badge-r1-r3" class="fail-badge" transform="translate(460, 230)" style="display: none;">
+                <circle r="14" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+                <text y="4" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="bold">&times;</text>
+              </g>
+              <g id="fail-badge-r1-r2" class="fail-badge" transform="translate(370, 160)" style="display: none;">
+                <circle r="14" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+                <text y="4" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="bold">&times;</text>
+              </g>
+              <g id="fail-badge-r2-r3" class="fail-badge" transform="translate(550, 160)" style="display: none;">
+                <circle r="14" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+                <text y="4" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="bold">&times;</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Transmission Control Toolbar -->
+        <div class="simulation-controls">
+          <div class="ctrl-group">
+            <button id="sendPacketBtn" class="btn btn-primary btn-large">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+              <span>Send Packet</span>
+            </button>
+            <button id="stepPacketBtn" class="btn btn-secondary" title="Advance packet hop-by-hop through each router">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                <line x1="19" y1="5" x2="19" y2="19"></line>
+              </svg>
+              <span>Step Hop</span>
+            </button>
+          </div>
+
+          <div class="ctrl-group speed-group">
+            <label for="animSpeed">Speed:</label>
+            <select id="animSpeed" class="select-sm">
+              <option value="1600">0.5x (Slow - Study Mode)</option>
+              <option value="900" selected>1.0x (Normal)</option>
+              <option value="450">2.0x (Fast)</option>
+            </select>
+          </div>
+
+          <div class="ctrl-group endpoints-group">
+            <div class="endpoint-item">
+              <label for="srcEndpoint">Source:</label>
+              <select id="srcEndpoint" class="select-sm">
+                <option value="PC-A" selected>PC-A (192.168.1.10)</option>
+              </select>
+            </div>
+            <div class="endpoint-item">
+              <label for="dstEndpoint">Destination:</label>
+              <select id="dstEndpoint" class="select-sm">
+                <option value="PC-B" selected>PC-B (192.168.3.50)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Link Failure Controller -->
+        <div class="link-controller-card">
+          <div class="card-header">
+            <h3>Router Link State Controller (Failure Simulation)</h3>
+            <span class="card-hint">Toggle router connections to test dynamic route failover and Dijkstra recalculation</span>
+          </div>
+
+          <div class="link-toggle-grid">
+            <!-- Link 1: R1 <-> R3 -->
+            <div class="link-card" id="linkCard-r1-r3">
+              <div class="link-meta">
+                <div class="link-title-row">
+                  <span class="link-name">R1 &harr; R3 Link</span>
+                  <span class="link-role-badge primary">Primary Path</span>
+                </div>
+                <div class="link-subnet">Subnet: <code>10.1.3.0/30</code> &bull; Interfaces: <code>Gi0/1 &harr; Gi0/1</code></div>
+                <div class="link-cost-ctrl">
+                  <label for="cost-r1-r3">Metric / Cost:</label>
+                  <input type="number" id="cost-r1-r3" class="cost-input" value="10" min="1" max="99" />
+                </div>
+              </div>
+              <div class="link-action">
+                <button id="toggleBtn-r1-r3" class="btn btn-toggle btn-link-active" data-link="r1-r3">
+                  <span class="btn-indicator"></span>
+                  <span class="btn-label">Active (Connected)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Link 2: R1 <-> R2 -->
+            <div class="link-card" id="linkCard-r1-r2">
+              <div class="link-meta">
+                <div class="link-title-row">
+                  <span class="link-name">R1 &harr; R2 Link</span>
+                  <span class="link-role-badge alt">Alternative Path</span>
+                </div>
+                <div class="link-subnet">Subnet: <code>10.1.2.0/30</code> &bull; Interfaces: <code>Gi0/2 &harr; Gi0/1</code></div>
+                <div class="link-cost-ctrl">
+                  <label for="cost-r1-r2">Metric / Cost:</label>
+                  <input type="number" id="cost-r1-r2" class="cost-input" value="10" min="1" max="99" />
+                </div>
+              </div>
+              <div class="link-action">
+                <button id="toggleBtn-r1-r2" class="btn btn-toggle btn-link-active" data-link="r1-r2">
+                  <span class="btn-indicator"></span>
+                  <span class="btn-label">Active (Connected)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Link 3: R2 <-> R3 -->
+            <div class="link-card" id="linkCard-r2-r3">
+              <div class="link-meta">
+                <div class="link-title-row">
+                  <span class="link-name">R2 &harr; R3 Link</span>
+                  <span class="link-role-badge alt">Alternative Path</span>
+                </div>
+                <div class="link-subnet">Subnet: <code>10.2.3.0/30</code> &bull; Interfaces: <code>Gi0/2 &harr; Gi0/2</code></div>
+                <div class="link-cost-ctrl">
+                  <label for="cost-r2-r3">Metric / Cost:</label>
+                  <input type="number" id="cost-r2-r3" class="cost-input" value="10" min="1" max="99" />
+                </div>
+              </div>
+              <div class="link-action">
+                <button id="toggleBtn-r2-r3" class="btn btn-toggle btn-link-active" data-link="r2-r3">
+                  <span class="btn-indicator"></span>
+                  <span class="btn-label">Active (Connected)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Right Column: Routing Tables, Live Hop Decisions & Event Log -->
+      <section class="panel details-panel">
+
+        <!-- Packet Transmission Summary & Current Decision Box -->
+        <div class="card summary-card">
+          <div class="card-header">
+            <h3>Packet Transmission Diagnostic</h3>
+            <span class="badge" id="packetStateBadge">Ready to Transmit</span>
+          </div>
+          <div class="summary-body">
+            <div class="summary-grid">
+              <div class="summary-item">
+                <span class="summary-label">Source IP (Layer 3)</span>
+                <span class="summary-val" id="diagSrcIp">192.168.1.10</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Destination IP (Layer 3)</span>
+                <span class="summary-val" id="diagDstIp">192.168.3.50</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Routing Decision</span>
+                <span class="summary-val highlight" id="diagDecision">Dijkstra Shortest Path</span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">Current Forwarding Hop</span>
+                <span class="summary-val" id="diagHopNode">Standby at PC-A</span>
+              </div>
+            </div>
+            <div class="hop-explanation" id="hopExplanation">
+              <strong>Forwarding Logic:</strong> Packet is ready at PC-A (192.168.1.10). Because the destination (192.168.3.50) is on a remote subnet, PC-A forwards the frame to its default gateway R1 (192.168.1.1) via interface Gi0/0.
+            </div>
+          </div>
+        </div>
+
+        <!-- Router Routing Tables Section -->
+        <div class="card routing-table-card">
+          <div class="card-header">
+            <div class="table-header-left">
+              <h3>Router Forwarding &amp; Routing Tables</h3>
+              <p class="card-hint">Inspect how each router populates its forwarding table (FIB)</p>
+            </div>
+            <!-- Tab buttons for R1, R2, R3 -->
+            <div class="table-tabs" role="tablist">
+              <button class="tab-btn active" data-router="R1" role="tab" aria-selected="true">Router R1</button>
+              <button class="tab-btn" data-router="R2" role="tab" aria-selected="false">Router R2</button>
+              <button class="tab-btn" data-router="R3" role="tab" aria-selected="false">Router R3</button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="routing-table" id="routingTableDisplay">
+              <thead>
+                <tr>
+                  <th>Destination Network</th>
+                  <th>Subnet Mask</th>
+                  <th>Next-Hop IP</th>
+                  <th>Out Interface</th>
+                  <th>Metric / Cost</th>
+                  <th>Type</th>
+                  <th>Route Status</th>
+                </tr>
+              </thead>
+              <tbody id="routingTableBody">
+                <!-- Dynamically populated by script.js -->
+              </tbody>
+            </table>
+          </div>
+          <div class="table-legend">
+            <span><strong>C</strong> = Directly Connected</span>
+            <span><strong>S*</strong> = Shortest Path First (Dijkstra)</span>
+            <span><strong>L</strong> = Local Interface</span>
+          </div>
+        </div>
+
+        <!-- Real-Time Packet Log / Network Console -->
+        <div class="card log-card">
+          <div class="card-header">
+            <div class="terminal-header-title">
+              <span class="terminal-dot red"></span>
+              <span class="terminal-dot yellow"></span>
+              <span class="terminal-dot green"></span>
+              <span class="terminal-title">Packet Transmission &amp; Routing Console</span>
+            </div>
+            <button id="clearLogBtn" class="btn btn-xs btn-outline">Clear Log</button>
+          </div>
+          <div class="terminal-body" id="consoleLog">
+            <!-- Dynamic log entries will append here -->
+            <div class="log-line info">
+              <span class="log-time">[00:00:00]</span>
+              <span class="log-prefix">[SYSTEM]</span>
+              <span class="log-msg">Routing Path Simulator initialized. Topology loaded with 3 routers and 2 end networks.</span>
+            </div>
+            <div class="log-line success">
+              <span class="log-time">[00:00:00]</span>
+              <span class="log-prefix">[DIJKSTRA]</span>
+              <span class="log-msg">SPF calculation complete: Shortest path found (PC-A &rarr; R1 &rarr; R3 &rarr; PC-B) with cost 12.</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+
+    <!-- Educational Networking Concepts Section (Collapsible Accordion) -->
+    <section class="panel concepts-panel">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2>Educational Networking Concepts Reference (ITEC 300)</h2>
+          <span class="panel-subtitle">Key theoretical principles demonstrated in this simulation</span>
+        </div>
+      </div>
+
+      <div class="concepts-grid">
+        <!-- Concept 1: IP Addressing & Subnetting -->
+        <article class="concept-card">
+          <div class="concept-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="2" width="20" height="8" rx="2"></rect>
+              <rect x="2" y="14" width="20" height="8" rx="2"></rect>
+              <line x1="6" y1="6" x2="6.01" y2="6"></line>
+              <line x1="6" y1="18" x2="6.01" y2="18"></line>
+            </svg>
+          </div>
+          <div class="concept-body">
+            <h3>1. IP Addressing &amp; Point-to-Point /30 Subnets</h3>
+            <p>
+              In enterprise networking, router-to-router point-to-point serial or Ethernet links use <strong>/30 subnets</strong> (e.g. <code>10.1.3.0/30</code>). A /30 prefix provides exactly 4 IP addresses: 1 network address, 2 usable host addresses for the router interfaces (<code>.1</code> and <code>.2</code>), and 1 broadcast address. End-user LANs use <strong>/24 subnets</strong> (<code>192.168.1.0/24</code>) providing up to 254 hosts.
+            </p>
+          </div>
+        </article>
+
+        <!-- Concept 2: Next-Hop Forwarding & Routing Tables -->
+        <article class="concept-card">
+          <div class="concept-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="13 17 18 12 13 7"></polyline>
+              <polyline points="6 17 11 12 6 7"></polyline>
+            </svg>
+          </div>
+          <div class="concept-body">
+            <h3>2. Hop-by-Hop Next-Hop Forwarding</h3>
+            <p>
+              Routers do not require knowledge of the entire path across the Internet. Instead, each router performs <strong>hop-by-hop forwarding</strong>: it inspects the destination IP in the Layer 3 header, performs a routing table lookup for the matching network prefix, decrements the TTL (Time-To-Live), and forwards the packet out the designated exit interface to the immediate <strong>Next-Hop IP</strong>.
+            </p>
+          </div>
+        </article>
+
+        <!-- Concept 3: Dijkstra Shortest Path Algorithm -->
+        <article class="concept-card">
+          <div class="concept-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+          </div>
+          <div class="concept-body">
+            <h3>3. Dijkstra's Shortest Path Algorithm (SPF)</h3>
+            <p>
+              Link-state routing protocols (such as OSPF and IS-IS) use <strong>Dijkstra's Algorithm</strong>. Each router creates a graph of the network where links have numerical costs (metrics inversely proportional to bandwidth). Dijkstra computes the shortest path tree from the root router to every destination network. In this application, Dijkstra evaluates both paths and selects the lowest cumulative metric.
+            </p>
+          </div>
+        </article>
+
+        <!-- Concept 4: Network Redundancy & Link Failures -->
+        <article class="concept-card">
+          <div class="concept-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+          </div>
+          <div class="concept-body">
+            <h3>4. Network Convergence &amp; Fault Tolerance</h3>
+            <p>
+              When a link goes DOWN (e.g. fiber cut or interface shutdown), routers detect the failure and trigger <strong>network convergence</strong>. The topology database is updated, removing the failed link. Dijkstra recalculates routes, routing traffic seamlessly across the alternative backup path (via R2). If all paths fail, routers send an <strong>ICMP Destination Unreachable</strong> error.
+            </p>
+          </div>
+        </article>
+      </div>
+
+      <div class="educational-disclaimer">
+        <strong>Academic Scope Note:</strong> This application is an educational simulation developed for ITEC 300 to illustrate routing theory, Dijkstra shortest-path calculations, next-hop forwarding, and topological failure convergence. It provides a visual conceptual model rather than a complete RFC implementation of OSPF, RIP, or BGP.
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="app-footer">
+    <div class="footer-container">
+      <p>&copy; 2026 ITEC 300 &ndash; Computer Communications and Networking &bull; Routing Path Simulator Group Project</p>
+      <p class="footer-sub">Built with semantic HTML5, CSS3 Grid/Flexbox, and vanilla JavaScript. Zero external dependencies.</p>
+    </div>
+  </footer>
+
+  <!-- Script File -->
+  <script src="script.js"></script>
+</body>
+</html>
